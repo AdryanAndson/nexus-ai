@@ -1,6 +1,8 @@
-__pycache__/
-*.pyc
-nexus_data/
-*.db
-*.db-wal
-*.db-shm
+bin/
+obj/
+publish/
+dist/
+installer/Output/
+TestResults/
+*.user
+.vs/

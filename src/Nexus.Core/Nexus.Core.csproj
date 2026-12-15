@@ -1,11 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- Sem pacotes NuGet: SQLite é acessado direto pela biblioteca nativa do sistema
+       (winsqlite3.dll no Windows 10/11, libsqlite3 no Linux). -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Nexus.Core</RootNamespace>
+    <LangVersion>12</LangVersion>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NoWarn>CA1416</NoWarn>
   </PropertyGroup>
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.10" />
-  </ItemGroup>
 </Project>

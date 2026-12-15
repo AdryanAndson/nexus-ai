@@ -1,58 +1,87 @@
 name: build-windows
+
 on:
-  push: { branches: [main] }
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
-  release: { types: [published] }
 
 jobs:
   build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-dotnet@v4
-        with: { dotnet-version: '8.0.x' }
+        with:
+          dotnet-version: '8.0.x'
 
-      - name: Restaurar e compilar
-        run: |
-          dotnet restore src/Nexus.Core/Nexus.Core.csproj
-          dotnet restore tests/Nexus.Tests/Nexus.Tests.csproj
-          dotnet restore src/Nexus.App/Nexus.App.csproj
-          dotnet build src/Nexus.App/Nexus.App.csproj -c Release --no-restore
+      - name: Testes automatizados do núcleo (no Windows, com SQLite nativo do sistema)
+        run: dotnet run --project tests/Nexus.Tests/Nexus.Tests.csproj -c Release
 
-      - name: Testes automatizados
-        run: dotnet test tests/Nexus.Tests/Nexus.Tests.csproj -c Release --logger "trx;LogFileName=resultado.trx" --results-directory TestResults
+      - name: Compilar a interface
+        run: dotnet build src/Nexus.App/Nexus.App.csproj -c Release
 
-      - name: Publicar .exe (x64, autocontido, arquivo único)
+      - name: Publicar NexusAI.exe (x64, autocontido, arquivo único)
         run: >
           dotnet publish src/Nexus.App/Nexus.App.csproj -c Release -r win-x64 --self-contained true
-          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o publish
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish
+
+      - name: Autoteste do executável no Windows
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath publish/NexusAI.exe -ArgumentList '--autoteste', "$PWD\autoteste.txt" -Wait -PassThru
+          Get-Content autoteste.txt
+          if ($p.ExitCode -ne 0) { throw "Autoteste falhou: $($p.ExitCode) item(ns) obrigatório(s)" }
 
       - name: Versão portátil
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist/NexusAI-portatil | Out-Null
           Copy-Item publish/NexusAI.exe dist/NexusAI-portatil/
-          New-Item dist/NexusAI-portatil/portable.flag -ItemType File | Out-Null
+          New-Item dist/NexusAI-portatil/portable.flag -ItemType File -Force | Out-Null
           Copy-Item docs/*.md dist/NexusAI-portatil/
-          Compress-Archive -Path dist/NexusAI-portatil/* -DestinationPath dist/NexusAI-portatil.zip
+          Compress-Archive -Path dist/NexusAI-portatil/* -DestinationPath dist/NexusAI-portatil.zip -Force
 
       - name: Instalador (Inno Setup)
-        continue-on-error: true
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer/nexus.iss
-          
+
+      - name: Projeto completo (ZIP)
+        if: always()
+        shell: pwsh
+        run: git archive --format=zip -o dist/NexusAI-codigo-fonte.zip HEAD
+
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: NexusAI-Setup, path: installer/Output/NexusAI-Setup.exe, if-no-files-found: ignore }
+        with:
+          name: NexusAI-Setup
+          path: installer/Output/NexusAI-Setup.exe
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: NexusAI-portatil, path: dist/NexusAI-portatil.zip, if-no-files-found: ignore }
+        with:
+          name: NexusAI-portatil
+          path: dist/NexusAI-portatil.zip
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: NexusAI-exe, path: publish/NexusAI.exe, if-no-files-found: ignore }
+        with:
+          name: NexusAI-exe
+          path: publish/NexusAI.exe
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: resultados-de-teste, path: TestResults }
+        with:
+          name: NexusAI-codigo-fonte
+          path: dist/NexusAI-codigo-fonte.zip
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: relatorio-autoteste
+          path: autoteste.txt
+          if-no-files-found: ignore
